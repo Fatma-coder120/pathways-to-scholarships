@@ -1,6 +1,6 @@
 # Credentials and environment
-config/config.php
-config/*.local.php
+**/config/config.php
+**/config/*.local.php
 .env
 .htpasswd
 
