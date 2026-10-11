@@ -1,31 +1,9 @@
-
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pathways to Scholarships</title>
-
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body>
-
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-    <div class="container">
-        <a class="navbar-brand" href="index.php">
-            Pathways to Scholarships
-        </a>
-
-        <div class="navbar-nav">
-            <a class="nav-link" href="index.php">Home</a>
-            <a class="nav-link" href="about.php">About</a>
-            <a class="nav-link" href="faq.php">FAQ</a>
-            <a class="nav-link" href="contact.php">Contact</a>
-        </div>
-    </div>
-</nav>
+<?php require __DIR__ . '/includes/header.php'; ?>
+<?php require __DIR__ . '/includes/nav.php'; ?>
+<?php require __DIR__ . '/includes/dev_banner.php'; ?>
 
 <main class="container my-5">
+
     <div class="text-center">
         <h1>Find Scholarships That Fit You</h1>
 
@@ -38,11 +16,35 @@
             Browse Scholarships
         </a>
     </div>
+
+    <div class="row mt-5 text-center">
+
+        <div class="col-md-4">
+            <h3>Search Scholarships</h3>
+            <p>
+                Find scholarships based on your
+                interests and eligibility.
+            </p>
+        </div>
+
+        <div class="col-md-4">
+            <h3>Save Opportunities</h3>
+            <p>
+                Keep track of scholarships
+                you are interested in.
+            </p>
+        </div>
+
+        <div class="col-md-4">
+            <h3>Track Deadlines</h3>
+            <p>
+                Stay organized and keep track
+                of application deadlines.
+            </p>
+        </div>
+
+    </div>
+
 </main>
 
-<footer class="bg-light text-center py-3 mt-5">
-    <p>&copy; 2026 Pathways to Scholarships</p>
-</footer>
-
-</body>
-</html>
+<?php require __DIR__ . '/includes/footer.php'; ?>
