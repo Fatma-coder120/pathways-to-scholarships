@@ -59,7 +59,7 @@ Insert INTO states (name, abbreviation) Values
 Insert INTO grade_levels (grade) Values
 (6), (7), (8), (9), (10), (11), (12);
 
---Add user roles(5)
+-- Add user roles(5)
 Insert INTO roles (role_name) Values
 ('visitor'),
 ('student'),
