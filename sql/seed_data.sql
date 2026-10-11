@@ -55,8 +55,8 @@ Insert INTO states (name, abbreviation) Values
 ('Wyoming', 'WY'),
 ('National', 'US');
 
--- add school grades 6 through 12
-Insert INTO grade_levels (grade) Values
+-- Add school grades 6 through 12
+Insert INTO grade_levels (grade_number) Values
 (6), (7), (8), (9), (10), (11), (12);
 
 -- Add user roles(5)
@@ -68,7 +68,7 @@ Insert INTO roles (role_name) Values
 ('super-admin');
 
 -- Add all 29 national themes
-Insert INTO national_themes (name) Values
+Insert INTO national_themes (theme_name) Values
 ('Arts, music, and design'),
 ('Asian American and Pacific Islander heritage'),
 ('Black/African American heritage'),
