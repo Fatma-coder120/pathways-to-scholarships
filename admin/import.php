@@ -1,540 +1,148 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/../includes/db.php';
 
-/**
- * Pathways to Scholarships
- * CSV Upload and Validation
- *
- * Local development version.
- *
- * Features:
- * - CSV file upload
- * - Data Science template header mapping
- * - CSRF protection
- * - File type and size validation
- * - Scholarship data validation
- * - Duplicate URL detection
- * - State lookup
- * - Database staging
- * - Validation report redirect
- */
+if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+if (empty($_SESSION['import_csrf'])) $_SESSION['import_csrf'] = bin2hex(random_bytes(32));
 
-$config = require __DIR__ . '/../config/config.php';
-
-$clientIp = $_SERVER['REMOTE_ADDR'] ?? '';
-
-// Restrict development access to localhost.
-if (
-    empty($config['dev_mode']) ||
-    !in_array($clientIp, ['127.0.0.1', '::1'], true)
-) {
-    http_response_code(403);
-    exit('Access denied.');
-}
-
-// Load required application files.
-require_once __DIR__ . '/../includes/db.php';
-require_once __DIR__ . '/../includes/security.php';
-require_once __DIR__ . '/../includes/import_validator.php';
-require_once __DIR__ . '/../includes/import_template.php';
-require_once __DIR__ . '/../includes/auth.php';
-
-start_app_session();
-
-// Development authentication stub.
-require_role(['administrator', 'super-admin']);
-
-$error = '';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-    $handle = false;
-
+function upload_read_csv(string $path): array {
+    $handle = fopen($path, 'rb');
+    if (!$handle) throw new RuntimeException('Cannot open CSV file.');
     try {
-
-        // 1. Validate CSRF token.
-        if (
-            !csrf_token_is_valid(
-                $_POST['csrf_token'] ?? null
-            )
-        ) {
-            throw new RuntimeException(
-                'Invalid security token. Refresh and try again.'
-            );
+        $headers = fgetcsv($handle);
+        if ($headers === false) throw new RuntimeException('CSV is empty.');
+        $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string)$headers[0]);
+        $headers = array_map('trim', $headers);
+        upload_check_headers($headers);
+        $rows = []; $line = 1;
+        while (($cells = fgetcsv($handle)) !== false) {
+            $line++;
+            if ($cells === [null] || !array_filter($cells, static fn($v) => trim((string)$v) !== '')) continue;
+            if (count($cells) !== count($headers)) throw new RuntimeException("Column mismatch at CSV record $line.");
+            $rows[] = ['line'=>$line, 'data'=>array_combine($headers, $cells)];
+            if (count($rows) > 500) throw new RuntimeException('Maximum 500 data rows per file.');
         }
-
-        // 2. Check uploaded file.
-        $file = $_FILES['scholarship_file'] ?? null;
-
-        if (
-            !is_array($file) ||
-            $file['error'] !== UPLOAD_ERR_OK
-        ) {
-            throw new RuntimeException(
-                'Please select a valid CSV file.'
-            );
-        }
-
-        // Maximum size: 2 MB.
-        if ($file['size'] > 2 * 1024 * 1024) {
-            throw new RuntimeException(
-                'Maximum file size is 2 MB.'
-            );
-        }
-
-        if ($file['size'] <= 0) {
-            throw new RuntimeException(
-                'The uploaded file is empty.'
-            );
-        }
-
-        // 3. Check extension.
-        $extension = strtolower(
-            pathinfo(
-                $file['name'],
-                PATHINFO_EXTENSION
-            )
-        );
-
-        if ($extension !== 'csv') {
-            throw new RuntimeException(
-                'Only CSV files are currently supported.'
-            );
-        }
-
-        // 4. Verify uploaded file.
-        if (!is_uploaded_file($file['tmp_name'])) {
-            throw new RuntimeException(
-                'Invalid uploaded file.'
-            );
-        }
-
-        // 5. Check MIME type.
-        $mime = (new finfo(FILEINFO_MIME_TYPE))
-            ->file($file['tmp_name']);
-
-        $allowedMimeTypes = [
-            'text/plain',
-            'text/csv',
-            'application/csv',
-            'application/vnd.ms-excel'
-        ];
-
-        if (!in_array($mime, $allowedMimeTypes, true)) {
-            throw new RuntimeException(
-                'Invalid CSV file format.'
-            );
-        }
-
-        // 6. Open CSV.
-        $handle = fopen(
-            $file['tmp_name'],
-            'rb'
-        );
-
-        if ($handle === false) {
-            throw new RuntimeException(
-                'Unable to read uploaded CSV.'
-            );
-        }
-
-        // 7. Read CSV headers.
-        $headers = fgetcsv(
-            $handle,
-            0,
-            ',',
-            '"',
-            ''
-        );
-
-        if (!$headers) {
-            throw new RuntimeException(
-                'CSV file has no header row.'
-            );
-        }
-
-        // Normalize column headings.
-        $headers = array_map(
-            function ($header) {
-                return normalizeTemplateHeader(
-                    (string) $header
-                );
-            },
-            $headers
-        );
-
-        // 8. Validate template headers.
-        $headerErrors = validateTemplateHeaders(
-            $headers
-        );
-
-        if ($headerErrors !== []) {
-            throw new RuntimeException(
-                implode(' ', $headerErrors)
-            );
-        }
-
-        // 9. Check duplicate header names.
-        if (
-            count($headers) !==
-            count(array_unique($headers))
-        ) {
-            throw new RuntimeException(
-                'Duplicate CSV column headers detected.'
-            );
-        }
-
-        // 10. Load existing scholarship URLs.
-        $knownUrls = [];
-
-        $existing = $pdo->query(
-            "SELECT normalized_url
-             FROM scholarships"
-        );
-
-        foreach (
-            $existing->fetchAll(PDO::FETCH_COLUMN)
-            as $url
-        ) {
-            $normalized = normalizeImportUrl(
-                (string) $url
-            );
-
-            if ($normalized !== '') {
-                $knownUrls[$normalized] = true;
-            }
-        }
-
-        // 11. Load state reference data.
-        $stateLookup = [];
-
-        $states = $pdo->query(
-            "SELECT state_id, name, abbreviation
-             FROM states"
-        );
-
-        foreach (
-            $states->fetchAll(PDO::FETCH_ASSOC)
-            as $state
-        ) {
-
-            $stateId = (int) $state['state_id'];
-
-            $stateLookup[
-                strtolower($state['name'])
-            ] = $stateId;
-
-            $stateLookup[
-                strtolower($state['abbreviation'])
-            ] = $stateId;
-        }
-
-        // 12. Prepare validation results.
-        $validated = [];
-
-        $counts = [
-            'Ready' => 0,
-            'Warning' => 0,
-            'Duplicate' => 0,
-            'Error' => 0
-        ];
-
-        $rowNumber = 1;
-
-        // 13. Process every CSV row.
-        while (
-            ($values = fgetcsv(
-                $handle,
-                0,
-                ',',
-                '"',
-                ''
-            )) !== false
-        ) {
-
-            $rowNumber++;
-
-            // Skip blank lines.
-            if (
-                count($values) === 1 &&
-                cleanImportText($values[0]) === ''
-            ) {
-                continue;
-            }
-
-            // Limit records per upload.
-            if (count($validated) >= 500) {
-                throw new RuntimeException(
-                    'Maximum 500 scholarship rows per upload.'
-                );
-            }
-
-            // 14. Validate column count.
-            if (
-                count($values) !== count($headers)
-            ) {
-
-                $result = [
-                    'status' => 'Error',
-                    'clean_data' => [
-                        'values' => $values
-                    ],
-                    'message' =>
-                        'CSV column count does not match headers.'
-                ];
-
-            } else {
-
-                // Combine column headings with values.
-                $row = array_combine(
-                    $headers,
-                    $values
-                );
-
-                // Map official template fields to PHP names.
-                $row = mapScholarshipRow($row);
-
-                // 15. Validate scholarship.
-                $result = validateScholarshipRow(
-                    $row,
-                    array_keys($knownUrls),
-                    $stateLookup
-                );
-
-                // 16. Track URLs for duplicate detection.
-                $normalizedUrl =
-                    $result['clean_data']['normalized_url']
-                    ?? '';
-
-                if ($normalizedUrl !== '') {
-                    $knownUrls[$normalizedUrl] = true;
-                }
-            }
-
-            // Update status counts.
-            $status = $result['status'];
-
-            $counts[$status]++;
-
-            // Save validated row in memory.
-            $validated[] = [
-                'row_number' => $rowNumber,
-                'data' => $result['clean_data'],
-                'status' => $status,
-                'message' => $result['message']
-            ];
-        }
-
-        fclose($handle);
-        $handle = false;
-
-        // 17. Reject files without scholarship records.
-        if (empty($validated)) {
-            throw new RuntimeException(
-                'CSV contains no scholarship records.'
-            );
-        }
-
-        // 18. Start database transaction.
-        $pdo->beginTransaction();
-
-        // 19. Create import batch.
-        $stmt = $pdo->prepare(
-            "INSERT INTO import_batches
-            (
-                file_name,
-                total_rows,
-                ready_rows,
-                warning_rows,
-                duplicate_rows,
-                error_rows,
-                status
-            )
-            VALUES (?, ?, ?, ?, ?, ?, 'validated')"
-        );
-
-        $stmt->execute([
-            basename($file['name']),
-            count($validated),
-            $counts['Ready'],
-            $counts['Warning'],
-            $counts['Duplicate'],
-            $counts['Error']
-        ]);
-
-        $batchId = (int) $pdo->lastInsertId();
-
-        // 20. Prepare staging insert.
-        $stmt = $pdo->prepare(
-            "INSERT INTO import_staging_rows
-            (
-                batch_id,
-                row_number,
-                raw_data,
-                row_status,
-                error_message
-            )
-            VALUES (?, ?, ?, ?, ?)"
-        );
-
-        // 21. Store every validated row.
-        foreach ($validated as $record) {
-
-            $json = json_encode(
-                $record['data'],
-                JSON_THROW_ON_ERROR |
-                JSON_INVALID_UTF8_SUBSTITUTE
-            );
-
-            $stmt->execute([
-                $batchId,
-                $record['row_number'],
-                $json,
-                $record['status'],
-                $record['message']
-            ]);
-        }
-
-        // 22. Commit database transaction.
-        $pdo->commit();
-
-        // 23. Redirect to validation report.
-        header(
-            'Location: validation_report.php?batch_id=' .
-            $batchId,
-            true,
-            303
-        );
-
-        exit;
-
-    } catch (Throwable $e) {
-
-        // Close file if necessary.
-        if ($handle !== false) {
-            fclose($handle);
-        }
-
-        // Roll back incomplete database changes.
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-
-        error_log($e->getMessage());
-
-        $error = $e instanceof RuntimeException
-            ? $e->getMessage()
-            : 'Unable to process the uploaded file.';
+        return $rows;
+    } finally { fclose($handle); }
+}
+function upload_check_headers(array $headers): void {
+    if (count($headers) < 2 || in_array('', $headers, true) || count(array_unique(array_map('strtolower', $headers))) !== count($headers)) {
+        throw new RuntimeException('At least two unique, nonempty column headers are required.');
     }
 }
+function upload_read_xlsx(string $path): array {
+    $autoload = __DIR__ . '/../vendor/autoload.php';
+    if (!is_file($autoload)) throw new RuntimeException('Excel support requires PhpSpreadsheet. Run composer require phpoffice/phpspreadsheet in the project folder.');
+    require_once $autoload;
+    if (!class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) throw new RuntimeException('PhpSpreadsheet is not installed.');
+    $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx');
+    $reader->setReadDataOnly(true);
+    $spreadsheet = $reader->load($path);
+    try {
+        $sheet = $spreadsheet->getSheet(0);
+        if ($sheet->getHighestDataRow() > 10000) throw new RuntimeException('Spreadsheet has too many rows.');
+        $all = $sheet->toArray(null, false, false, false);
+        $headerRow = array_shift($all);
+        if (!$headerRow) throw new RuntimeException('Excel sheet is empty.');
+        $headers = array_map(static fn($v) => trim((string)($v ?? '')), $headerRow);
+        while ($headers && end($headers) === '') array_pop($headers);
+        upload_check_headers($headers);
+        $rows = [];
+        foreach ($all as $index => $cells) {
+            $cells = array_slice(array_pad($cells, count($headers), null), 0, count($headers));
+            if (!array_filter($cells, static fn($v) => trim((string)($v ?? '')) !== '')) continue;
+            $rows[] = ['line'=>$index + 2, 'data'=>array_combine($headers, array_map(static fn($v) => (string)($v ?? ''), $cells))];
+            if (count($rows) > 500) throw new RuntimeException('Maximum 500 data rows per file.');
+        }
+        return $rows;
+    } finally { $spreadsheet->disconnectWorksheets(); }
+}
+function upload_stage(PDO $pdo, string $filename, array $rows): int {
+    if (!$rows) throw new RuntimeException('File has no scholarship data rows.');
+    $student = pathinfo($filename, PATHINFO_FILENAME);
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("INSERT INTO import_batches (file_name, contributing_student, total_rows, ready_rows, status) VALUES (?, ?, ?, 0, 'pending')");
+        $stmt->execute([$filename, $student, count($rows)]);
+        $batchId = (int)$pdo->lastInsertId();
+        $insert = $pdo->prepare("INSERT INTO import_staging_rows (batch_id, row_number, raw_data, row_status) VALUES (?, ?, ?, 'Pending')");
+        foreach ($rows as $row) {
+            $insert->execute([$batchId, $row['line'], json_encode($row['data'], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)]);
+        }
+        $pdo->commit();
+        return $batchId;
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+}
+
+$errors = []; $successes = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals($_SESSION['import_csrf'], (string)($_POST['csrf'] ?? ''))) {
+        $errors[] = 'Invalid form token. Refresh and try again.';
+    } elseif (empty($_FILES['files']) || !is_array($_FILES['files']['name'])) {
+        $errors[] = 'Choose one or more files.';
+    } else {
+        $uploads = $_FILES['files'];
+        $count = count($uploads['name']);
+        if ($count > 10) $errors[] = 'Maximum 10 files per upload.';
+        else for ($i=0; $i<$count; $i++) {
+            $name = basename((string)$uploads['name'][$i]);
+            try {
+                if ($uploads['error'][$i] !== UPLOAD_ERR_OK) throw new RuntimeException('Upload failed (PHP error '.$uploads['error'][$i].').');
+                $size = (int)$uploads['size'][$i];
+                if ($size < 1 || $size > 2*1024*1024) throw new RuntimeException('File must be between 1 byte and 2 MB.');
+                $tmp = $uploads['tmp_name'][$i];
+                if (!is_uploaded_file($tmp)) throw new RuntimeException('Invalid upload.');
+                $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+                if (!in_array($ext, ['csv','xlsx'], true)) throw new RuntimeException('Only CSV and XLSX files are allowed.');
+                $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+                if ($ext === 'csv') {
+                    if (!in_array($mime, ['text/plain','text/csv','application/csv','application/vnd.ms-excel','text/x-csv','application/octet-stream'], true)) throw new RuntimeException('Invalid CSV file type.');
+                    $rows = upload_read_csv($tmp);
+                } else {
+                    if (!in_array($mime, ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/zip','application/octet-stream'], true)) throw new RuntimeException('Invalid XLSX file type.');
+                    if (!class_exists('ZipArchive')) throw new RuntimeException('PHP ZIP extension is required for XLSX.');
+                    $zip = new ZipArchive();
+                    if ($zip->open($tmp) !== true) throw new RuntimeException('Invalid XLSX archive.');
+                    $isWorkbook = $zip->locateName('[Content_Types].xml') !== false && $zip->locateName('xl/workbook.xml') !== false;
+                    $zip->close();
+                    if (!$isWorkbook) throw new RuntimeException('Not a valid XLSX workbook.');
+                    $rows = upload_read_xlsx($tmp);
+                }
+                $batchId = upload_stage($pdo, $name, $rows);
+                $successes[] = ['name'=>$name, 'batch'=>$batchId, 'count'=>count($rows)];
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('Import upload '.$name.': '.$e->getMessage());
+                $errors[] = $name . ': ' . ($e instanceof RuntimeException ? $e->getMessage() : 'Could not process this file. Check PHP error log.');
+            }
+        }
+    }
+}
+require __DIR__ . '/../includes/header.php';
+require __DIR__ . '/../includes/nav.php';
 ?>
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-
-    <title>Upload Scholarships</title>
-
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
-</head>
-
-<body class="bg-light">
-
-<nav class="navbar navbar-dark bg-primary">
-    <div class="container">
-
-        <span class="navbar-brand">
-            Pathways to Scholarships
-        </span>
-
-    </div>
-</nav>
-
-<main class="container my-5">
-
-    <h1>Upload Scholarships</h1>
-
-    <p class="text-muted">
-        Upload a CSV file containing scholarship records.
-        The system will validate the data before importing.
-    </p>
-
-    <?php if ($error !== ''): ?>
-
-        <div class="alert alert-danger">
-            <?= h($error) ?>
-        </div>
-
-    <?php endif; ?>
-
-    <div class="card">
-
-        <div class="card-body">
-
-            <form
-                method="post"
-                enctype="multipart/form-data"
-            >
-
-                <?= csrf_field() ?>
-
-                <div class="mb-3">
-
-                    <label
-                        for="scholarship_file"
-                        class="form-label"
-                    >
-                        Select Scholarship CSV File
-                    </label>
-
-                    <input
-                        type="file"
-                        id="scholarship_file"
-                        name="scholarship_file"
-                        accept=".csv"
-                        class="form-control"
-                        required
-                    >
-
-                    <div class="form-text">
-                        Maximum file size: 2 MB.
-                        CSV format only.
-                    </div>
-
-                </div>
-
-                <button
-                    type="submit"
-                    class="btn btn-primary"
-                >
-                    Upload and Validate
-                </button>
-
-            </form>
-
-        </div>
-
-    </div>
-
-    <div class="alert alert-info mt-4">
-
-        <strong>Note:</strong>
-        Uploaded scholarships are stored in the
-        validation staging area first.
-
-        No records are automatically added to the
-        live scholarships database.
-
-    </div>
-
+<main class="container py-5" style="max-width:850px">
+<h1>Import scholarships</h1>
+<p>
+    <a href="/pathways-to-scholarships/templates/Scholarship_Validation_Template.xlsx"
+       class="btn btn-outline-primary"
+       download>
+        Download Scholarship Template
+    </a>
+</p>
+<p class="text-muted">Upload up to 10 CSV or XLSX files. Each file creates a separate staging batch. Nothing is published until a later commit step.</p>
+<?php foreach ($errors as $message): ?><div class="alert alert-danger"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div><?php endforeach; ?>
+<?php if ($successes): ?>
+<div class="alert alert-success"><strong>Files staged successfully:</strong><ul class="mb-0">
+<?php foreach ($successes as $item): ?><li><?= htmlspecialchars($item['name'], ENT_QUOTES, 'UTF-8') ?> — <?= (int)$item['count'] ?> rows — <a href="validate.php?batch_id=<?= (int)$item['batch'] ?>">Review batch <?= (int)$item['batch'] ?></a></li><?php endforeach; ?>
+</ul></div>
+<?php endif; ?>
+<form method="post" enctype="multipart/form-data" class="card p-4 shadow-sm">
+<input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['import_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+<label class="form-label" for="files">Choose CSV or XLSX files (2 MB per file)</label>
+<input class="form-control mb-3" type="file" id="files" name="files[]" accept=".csv,.xlsx" multiple required>
+<button class="btn btn-primary" type="submit">Upload to staging</button>
+</form>
+<p class="mt-3 small text-muted">Files should be named LastName_FirstName.csv or .xlsx. Uploading does not validate scholarship fields; use Review batch to validate. Development only: administrator authentication is required before deployment.</p>
 </main>
-
-</body>
-</html>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
