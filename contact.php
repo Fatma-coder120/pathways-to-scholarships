@@ -1,6 +1,8 @@
 
 <?php
 require __DIR__ . '/includes/db.php';
+require __DIR__ . '/includes/security.php';
+start_app_session();
 
 $success = '';
 $error = '';
@@ -16,7 +18,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $subject = trim($_POST['subject'] ?? '');
     $message = trim($_POST['message'] ?? '');
 
-    if ($name === '' || $email === '' ||
+    if (!csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
+        $error = 'Invalid or expired form token. Refresh the page and try again.';
+    } elseif ($name === '' || $email === '' ||
         $subject === '' || $message === '') {
         $error = 'Please fill out all fields.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -87,6 +91,7 @@ require __DIR__ . '/includes/dev_banner.php';
     <?php endif; ?>
 
     <form method="post" action="contact.php">
+        <?= csrf_field() ?>
 
         <div class="mb-3">
             <label for="name" class="form-label">Name</label>
@@ -121,11 +126,6 @@ require __DIR__ . '/includes/dev_banner.php';
         </button>
 
     </form>
-
-</main>
-
-<?php require __DIR__ . '/includes/footer.php'; ?>
-
 
 </main>
 
