@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/security.php';
 require __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/audit.php';
 start_app_session();
 require_role(['Administrator', 'Super-admin']);
 
@@ -23,13 +24,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 $pdo->beginTransaction();
+                $userId = current_user_id();
                 $placeholders = implode(',', array_fill(0, count($ids), '?'));
-                $sql = $action === 'archive'
-                    ? "UPDATE scholarships SET status='archived', updated_by=? WHERE scholarship_id IN ($placeholders)"
-                    : "UPDATE scholarships SET verification_date=CURRENT_DATE(), updated_by=? WHERE scholarship_id IN ($placeholders)";
-                $stmt = $pdo->prepare($sql);
-                $stmt->execute(array_merge([current_user_id()], $ids));
-                $changed = $stmt->rowCount();
+                $condition = $action === 'archive' ? "status <> 'archived'" : 'verification_date IS NULL';
+                $find = $pdo->prepare("SELECT scholarship_id FROM scholarships WHERE scholarship_id IN ($placeholders) AND $condition FOR UPDATE");
+                $find->execute($ids);
+                $eligibleIds = array_map('intval', $find->fetchAll(PDO::FETCH_COLUMN));
+                $changed = count($eligibleIds);
+                if ($eligibleIds) {
+                    $eligiblePlaceholders = implode(',', array_fill(0, $changed, '?'));
+                    $sql = $action === 'archive'
+                        ? "UPDATE scholarships SET status='archived', updated_by=? WHERE scholarship_id IN ($eligiblePlaceholders)"
+                        : "UPDATE scholarships SET verification_date=CURRENT_DATE(), updated_by=? WHERE scholarship_id IN ($eligiblePlaceholders)";
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute(array_merge([$userId], $eligibleIds));
+                    foreach ($eligibleIds as $scholarshipId) {
+                        log_admin_action($pdo, $action, 'scholarships', $scholarshipId, $userId);
+                    }
+                }
                 $pdo->commit();
                 $_SESSION['scholarship_action_message'] = "$changed scholarship record(s) updated.";
                 header('Location: scholarships.php');
