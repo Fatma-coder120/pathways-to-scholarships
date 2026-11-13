@@ -1,8 +1,11 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/../includes/auth.php';
+require_role(['Administrator','Super-admin']);
+
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/import_validator.php';
-require __DIR__ . '/../includes/security.php';
+require_once __DIR__ . '/../includes/security.php';
 start_app_session();
 $id = filter_input(INPUT_GET, 'batch_id', FILTER_VALIDATE_INT);
 if (!$id || $id < 1) { http_response_code(400); exit('Invalid batch ID'); }

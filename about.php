@@ -1,6 +1,6 @@
 <?php require __DIR__ . '/includes/header.php'; ?>
 <?php require __DIR__ . '/includes/nav.php'; ?>
-<?php require __DIR__ . '/includes/dev_banner.php'; ?>
+
 
 <main class="container my-5">
 

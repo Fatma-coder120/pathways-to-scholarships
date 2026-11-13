@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/../includes/db.php';
-require __DIR__ . '/../includes/security.php';
+require_once __DIR__ . '/../includes/security.php';
 require __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/audit.php';
 start_app_session();
@@ -74,9 +74,9 @@ foreach ($providers as $provider) {
     if ((int)$provider['provider_id'] === $selectedId) $selected = $provider;
 }
 ?>
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Manage Providers</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head>
-<body><main class="container py-4">
+<?php require __DIR__ . '/../includes/header.php'; require __DIR__ . '/../includes/nav.php'; ?>
+
+<main class="container py-4">
 <div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3">Manage Providers</h1><a class="btn btn-outline-secondary" href="scholarships.php">Back to scholarships</a></div>
 <?php if ($notice): ?><div class="alert alert-success"><?= h($notice) ?></div><?php endif; ?>
 <?php if ($errors): ?><div class="alert alert-danger"><ul class="mb-0"><?php foreach ($errors as $error): ?><li><?= h($error) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
@@ -93,4 +93,4 @@ foreach ($providers as $provider) {
 <div class="col-md-6"><label class="form-label" for="provider_id">Duplicate provider to remove</label><select class="form-select" name="provider_id" id="provider_id" required><option value="">Select duplicate</option><?php foreach ($providers as $p): ?><option value="<?= (int)$p['provider_id'] ?>"><?= h($p['provider_name']) ?> (#<?= (int)$p['provider_id'] ?>)</option><?php endforeach; ?></select></div>
 <div class="col-md-6"><label class="form-label" for="target_id">Correct provider to keep</label><select class="form-select" name="target_id" id="target_id" required><option value="">Select provider to keep</option><?php foreach ($providers as $p): ?><option value="<?= (int)$p['provider_id'] ?>"><?= h($p['provider_name']) ?> (#<?= (int)$p['provider_id'] ?>)</option><?php endforeach; ?></select></div>
 <div class="col-12"><button class="btn btn-danger" type="submit">Merge providers</button></div></form></section>
-</main><script>document.getElementById('mergeForm').addEventListener('submit',function(e){const from=document.getElementById('provider_id').value,to=document.getElementById('target_id').value;if(from===to){e.preventDefault();alert('Choose two different providers.');return;}if(!confirm('Merge the duplicate into the provider to keep? This will delete the duplicate provider.'))e.preventDefault();});</script></body></html>
+</main><script>document.getElementById('mergeForm').addEventListener('submit',function(e){const from=document.getElementById('provider_id').value,to=document.getElementById('target_id').value;if(from===to){e.preventDefault();alert('Choose two different providers.');return;}if(!confirm('Merge the duplicate into the provider to keep? This will delete the duplicate provider.'))e.preventDefault();});</script><?php require __DIR__ . '/../includes/footer.php'; ?>

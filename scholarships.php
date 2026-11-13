@@ -19,6 +19,7 @@ $filterLabels = ['state'=>['State','All states'],'grade'=>['Grade level','All gr
 <div class="col-12 d-flex gap-2"><button class="btn btn-primary" type="submit">Search</button><a class="btn btn-outline-secondary" href="scholarships.php">Clear filters</a></div>
 </div></form>
 <div id="search-results" aria-live="polite"><?php require __DIR__ . '/includes/search_results.php'; ?></div>
+<div class="container mb-4"><a class="btn btn-outline-success" href="admin/export_scholarships.php?<?= htmlspecialchars(http_build_query(array_intersect_key($_GET, array_flip(['state','grade','field','category','theme','scope','q']))), ENT_QUOTES, 'UTF-8') ?>">Export filtered CSV</a></div>
 </main>
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="js/scholarship_search.js"></script>
