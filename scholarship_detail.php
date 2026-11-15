@@ -1,343 +1,75 @@
 <?php
-declare(strict_types=1);
-
-// Scholarship Detail Page - Iteration 5
-require_once __DIR__ . '/includes/db.php';
-
-// Escape output to prevent HTML injection.
-function detail_h($value): string
-{
-    return htmlspecialchars(
-        (string)($value ?? ''),
-        ENT_QUOTES,
-        'UTF-8'
-    );
-}
-
-// Format a date for display.
-function detail_date($value): string
-{
-    if (empty($value)) {
-        return 'Not specified';
-    }
-
-    $date = strtotime((string)$value);
-
-    return $date
-        ? date('F j, Y', $date)
-        : 'Not specified';
-}
-
-// Format a monetary award.
-function detail_award($min, $max): string
-{
-    if ($min === null && $max === null) {
-        return 'Not specified';
-    }
-
-    if ($min !== null && $max !== null) {
-        if ((float)$min !== (float)$max) {
-            return '$' . number_format((float)$min)
-                . ' - $' . number_format((float)$max);
-        }
-    }
-
-    return '$' . number_format((float)($max ?? $min));
-}
-
-// Validate scholarship ID from the URL.
-$id = filter_input(
-    INPUT_GET,
-    'id',
-    FILTER_VALIDATE_INT,
-    ['options' => ['min_range' => 1]]
-);
-
+require __DIR__ . '/includes/db.php';
+function detail_h($value): string { return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8'); }
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $scholarship = null;
-$grades = [];
-$fields = [];
-$categories = [];
-$error = '';
-
-if (!$id) {
-    http_response_code(400);
-    $error = 'Invalid scholarship ID.';
-} else {
+$grades = $fields = $categories = [];
+$error = false;
+if ($id) {
     try {
-
-        // Retrieve scholarship information.
-        $sql = "
-            SELECT
-                s.*,
-                p.provider_name,
-                st.name AS state_name,
-                nt.theme_name
+        $stmt = $pdo->prepare("SELECT s.*, p.provider_name, st.name AS state_name, nt.theme_name
             FROM scholarships s
-            LEFT JOIN providers p
-                ON s.provider_id = p.provider_id
-            LEFT JOIN states st
-                ON s.state_id = st.state_id
-            LEFT JOIN national_themes nt
-                ON s.national_theme_id = nt.national_theme_id
-            WHERE s.scholarship_id = :id
-              AND s.status = 'active'
-            LIMIT 1
-        ";
-
-        $stmt = $pdo->prepare($sql);
+            LEFT JOIN providers p ON p.provider_id = s.provider_id
+            LEFT JOIN states st ON st.state_id = s.state_id
+            LEFT JOIN national_themes nt ON nt.national_theme_id = s.national_theme_id
+            WHERE s.scholarship_id = :id AND s.status = 'active'");
         $stmt->execute([':id' => $id]);
-
-        $scholarship = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$scholarship) {
-            http_response_code(404);
-            $error = 'Scholarship not found.';
-        } else {
-
-            // Retrieve eligible grade levels.
-            $stmt = $pdo->prepare("
-                SELECT g.grade_number
-                FROM scholarship_grades sg
-                JOIN grade_levels g
-                    ON sg.grade_id = g.grade_id
-                WHERE sg.scholarship_id = ?
-                ORDER BY g.grade_number
-            ");
-
-            $stmt->execute([$id]);
-            $grades = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
-            // Retrieve fields of study.
-            $stmt = $pdo->prepare("
-                SELECT f.field_name
-                FROM scholarship_fields sf
-                JOIN fields_of_study f
-                    ON sf.field_id = f.field_id
-                WHERE sf.scholarship_id = ?
-                ORDER BY f.field_name
-            ");
-
-            $stmt->execute([$id]);
-            $fields = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
-            // Retrieve scholarship categories.
-            $stmt = $pdo->prepare("
-                SELECT c.category_name
-                FROM scholarship_categories sc
-                JOIN categories c
-                    ON sc.category_id = c.category_id
-                WHERE sc.scholarship_id = ?
-                ORDER BY c.category_name
-            ");
-
-            $stmt->execute([$id]);
-            $categories = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $scholarship = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        if ($scholarship) {
+            foreach ([
+                'grades' => 'SELECT g.grade_number FROM scholarship_grades sg JOIN grade_levels g ON g.grade_id = sg.grade_id WHERE sg.scholarship_id = :id ORDER BY g.grade_number',
+                'fields' => 'SELECT f.field_name FROM scholarship_fields sf JOIN fields_of_study f ON f.field_id = sf.field_id WHERE sf.scholarship_id = :id ORDER BY f.field_name',
+                'categories' => 'SELECT c.category_name FROM scholarship_categories sc JOIN categories c ON c.category_id = sc.category_id WHERE sc.scholarship_id = :id ORDER BY c.category_name'
+            ] as $kind => $sql) {
+                $list = $pdo->prepare($sql);
+                $list->execute([':id' => $id]);
+                $$kind = $list->fetchAll(PDO::FETCH_COLUMN);
+            }
         }
-
-    } catch (PDOException $e) {
-        error_log($e->getMessage());
-        http_response_code(500);
-        $error = 'Unable to load scholarship details.';
-    }
+    } catch (PDOException $e) { error_log($e->getMessage()); $error = true; }
 }
+if ($error) http_response_code(500);
+elseif (!$scholarship) http_response_code(404);
+require __DIR__ . '/includes/header.php';
+require __DIR__ . '/includes/nav.php';
 ?>
-
-<?php require __DIR__ . '/includes/header.php'; ?>
-<?php require __DIR__ . '/includes/nav.php'; ?>
-
 <main class="container py-5">
-
-    <a href="scholarships.php"
-       class="btn btn-outline-secondary mb-4">
-        &larr; Back to Scholarships
-    </a>
-
-    <?php if ($error): ?>
-
-        <div class="alert alert-warning">
-            <?= detail_h($error) ?>
-        </div>
-
-    <?php else: ?>
-
-        <div class="card shadow-sm">
-
-            <div class="card-header bg-primary text-white">
-                <h1 class="h3 mb-0">
-                    <?= detail_h($scholarship['scholarship_name']) ?>
-                </h1>
-            </div>
-
-            <div class="card-body">
-
-                <?php if (
-                    ($scholarship['discovery_source'] ?? '') === 'Sample Data'
-                ): ?>
-
-                    <div class="alert alert-info">
-                        This is sample scholarship data for testing.
-                    </div>
-
-                <?php endif; ?>
-
-                <!-- Scholarship Information -->
-                <h2 class="h5">Scholarship Information</h2>
-
-                <p>
-                    <strong>Provider:</strong>
-                    <?= detail_h(
-                        $scholarship['provider_name'] ?: 'Not specified'
-                    ) ?>
-                </p>
-
-                <p>
-                    <strong>Description:</strong>
-                </p>
-
-                <p>
-                    <?= nl2br(detail_h(
-                        $scholarship['description']
-                        ?: 'No description available.'
-                    )) ?>
-                </p>
-
-                <hr>
-
-                <!-- Award Information -->
-                <h2 class="h5">Award Information</h2>
-
-                <p>
-                    <strong>Award Amount:</strong>
-                    <?= detail_award(
-                        $scholarship['award_min'] ?? null,
-                        $scholarship['award_max'] ?? null
-                    ) ?>
-                </p>
-
-                <p>
-                    <strong>Number of Awards:</strong>
-                    <?= detail_h(
-                        $scholarship['number_of_awards'] ?? 'Not specified'
-                    ) ?>
-                </p>
-
-                <p>
-                    <strong>Application Deadline:</strong>
-
-                    <?php if (!empty($scholarship['rolling_deadline'])): ?>
-                        Rolling deadline
-                    <?php else: ?>
-                        <?= detail_date(
-                            $scholarship['application_deadline'] ?? null
-                        ) ?>
-                    <?php endif; ?>
-                </p>
-
-                <hr>
-
-                <!-- Eligibility Requirements -->
-                <h2 class="h5">Eligibility Requirements</h2>
-
-                <p>
-                    <strong>State:</strong>
-                    <?= detail_h(
-                        $scholarship['state_name'] ?: 'Not specified'
-                    ) ?>
-                </p>
-
-                <p>
-                    <strong>Scope:</strong>
-                    <?= detail_h(
-                        $scholarship['scope'] ?: 'Not specified'
-                    ) ?>
-                </p>
-
-                <p>
-                    <strong>Grade Levels:</strong>
-                    <?= $grades
-                        ? detail_h(implode(', ', $grades))
-                        : 'Not specified' ?>
-                </p>
-
-                <p>
-                    <strong>Fields of Study:</strong>
-                    <?= $fields
-                        ? detail_h(implode(', ', $fields))
-                        : 'Not specified' ?>
-                </p>
-
-                <p>
-                    <strong>Categories:</strong>
-                    <?= $categories
-                        ? detail_h(implode(', ', $categories))
-                        : 'Not specified' ?>
-                </p>
-
-                <p>
-                    <strong>Minimum GPA:</strong>
-                    <?= detail_h(
-                        $scholarship['minimum_gpa'] ?? 'Not specified'
-                    ) ?>
-                </p>
-
-                <p>
-                    <strong>Additional Requirements:</strong>
-                </p>
-
-                <p>
-                    <?= nl2br(detail_h(
-                        $scholarship['eligibility_requirements']
-                        ?: 'No additional requirements specified.'
-                    )) ?>
-                </p>
-
-                <hr>
-
-                <!-- Application Information -->
-                <h2 class="h5">Application Information</h2>
-
-                <p>
-                    <strong>Application Method:</strong>
-                    <?= detail_h(
-                        $scholarship['application_method']
-                        ?: 'Not specified'
-                    ) ?>
-                </p>
-
-                <p>
-                    <strong>Last Verified:</strong>
-                    <?= detail_date(
-                        $scholarship['verification_date'] ?? null
-                    ) ?>
-                </p>
-
-                <!-- Display stored official URL -->
-                <p>
-                    <strong>Official URL:</strong>
-
-                    <?php
-                    $officialUrl = $scholarship['official_url'] ?? '';
-                    ?>
-
-                    <?php if ($officialUrl): ?>
-                        <?= detail_h($officialUrl) ?>
-                    <?php else: ?>
-                        Not specified
-                    <?php endif; ?>
-                </p>
-
-                <!-- Demo Application Button -->
-                <a href="application_placeholder.php"
-                   class="btn btn-primary mt-3">
-                    Visit Official Scholarship Website
-                </a>
-
-            </div>
-
-        </div>
-
-    <?php endif; ?>
-
+<p><a href="scholarships.php" class="btn btn-outline-secondary btn-sm">Back to scholarship search</a></p>
+<?php if ($error): ?>
+<div class="alert alert-danger">Unable to load scholarship details right now.</div>
+<?php elseif (!$scholarship): ?>
+<h1>Scholarship not found</h1><p>This scholarship does not exist or is not publicly available.</p>
+<?php else: ?>
+<h1 class="mb-3"><?= detail_h($scholarship['scholarship_name']) ?></h1>
+<div class="card mb-4"><div class="card-body">
+<dl class="row mb-0">
+<dt class="col-sm-4">Provider</dt><dd class="col-sm-8"><?= detail_h($scholarship['provider_name'] ?: 'Not specified') ?></dd>
+<dt class="col-sm-4">Award</dt><dd class="col-sm-8"><?php
+$a=$scholarship['award_min']; $b=$scholarship['award_max'];
+if ($a===null && $b===null) echo 'Not specified';
+elseif ($a!==null && $b!==null && (float)$a !== (float)$b) echo '$'.number_format((float)$a).'–$'.number_format((float)$b);
+else echo '$'.number_format((float)($b ?? $a));
+?></dd>
+<dt class="col-sm-4">Deadline</dt><dd class="col-sm-8"><?= $scholarship['rolling_deadline'] ? 'Rolling' : ($scholarship['application_deadline'] ? detail_h(date('M j, Y', strtotime($scholarship['application_deadline']))) : 'Not specified') ?></dd>
+<dt class="col-sm-4">Scope</dt><dd class="col-sm-8"><?= detail_h($scholarship['scope'] ?: 'Not specified') ?></dd>
+<dt class="col-sm-4">State</dt><dd class="col-sm-8"><?= detail_h($scholarship['state_name'] ?: 'Not specified') ?></dd>
+<dt class="col-sm-4">Grade levels</dt><dd class="col-sm-8"><?= detail_h($grades ? implode(', ', $grades) : 'Not specified') ?></dd>
+<dt class="col-sm-4">Fields of study</dt><dd class="col-sm-8"><?= detail_h($fields ? implode(', ', $fields) : 'Not specified') ?></dd>
+<dt class="col-sm-4">Categories</dt><dd class="col-sm-8"><?= detail_h($categories ? implode(', ', $categories) : 'Not specified') ?></dd>
+<dt class="col-sm-4">National theme</dt><dd class="col-sm-8"><?= detail_h($scholarship['theme_name'] ?: 'Not specified') ?></dd>
+<dt class="col-sm-4">Minimum GPA</dt><dd class="col-sm-8"><?= detail_h($scholarship['minimum_gpa'] ?? 'Not specified') ?></dd>
+<dt class="col-sm-4">Verification date</dt><dd class="col-sm-8"><?= $scholarship['verification_date'] ? detail_h(date('M j, Y', strtotime($scholarship['verification_date']))) : 'Not yet verified' ?></dd>
+</dl></div></div>
+<?php foreach (['description'=>'Description', 'eligibility_requirements'=>'Eligibility requirements', 'residency_requirement'=>'Residency requirements', 'application_method'=>'Application method'] as $key=>$label): ?>
+<?php if (!empty($scholarship[$key])): ?><section class="mb-4"><h2 class="h4"><?= detail_h($label) ?></h2><p><?= nl2br(detail_h($scholarship[$key])) ?></p></section><?php endif; ?>
+<?php endforeach; ?>
+<?php
+$url = $scholarship['official_url'] ?? '';
+$parsed = parse_url($url);
+$validUrl = is_array($parsed) && in_array(strtolower($parsed['scheme'] ?? ''), ['https', 'http'], true) && !empty($parsed['host']);
+?>
+<?php if ($validUrl): ?><p><a class="btn btn-primary" href="<?= detail_h($url) ?>" target="_blank" rel="noopener noreferrer">Visit Official Scholarship Website</a></p><?php else: ?><p>Official application URL not available.</p><?php endif; ?>
+<?php if ($scholarship['discovery_source'] === 'Sample Data'): ?><p class="text-muted">Sample data — not a real scholarship.</p><?php endif; ?>
+<?php endif; ?>
 </main>
-
 <?php require __DIR__ . '/includes/footer.php'; ?>

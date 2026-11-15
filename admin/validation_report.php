@@ -1,21 +1,13 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/../includes/auth.php';
+require_role(['Administrator','Super-admin']);
+
 
 // Scholarship Validation Report
 // Local development version
 
 $config = require __DIR__ . '/../config/config.php';
-
-// Restrict this development page to localhost.
-$clientIp = $_SERVER['REMOTE_ADDR'] ?? '';
-
-if (
-    empty($config['dev_mode']) ||
-    !in_array($clientIp, ['127.0.0.1', '::1'], true)
-) {
-    http_response_code(403);
-    exit('Access denied.');
-}
 
 // Load database and security helpers
 require_once __DIR__ . '/../includes/db.php';
@@ -94,31 +86,11 @@ try {
     $error = 'Unable to load the validation report.';
 }
 ?>
-<!DOCTYPE html>
-<html lang="en">
+<?php require __DIR__ . '/../includes/header.php'; require __DIR__ . '/../includes/nav.php'; ?>
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
 
-    <title>Scholarship Validation Report</title>
 
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
-</head>
 
-<body class="bg-light">
-
-<nav class="navbar navbar-dark bg-primary">
-    <div class="container">
-        <span class="navbar-brand">
-            Pathways to Scholarships
-        </span>
-    </div>
-</nav>
 
 <main class="container my-5">
 
@@ -283,5 +255,4 @@ try {
 
 </main>
 
-</body>
-</html>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

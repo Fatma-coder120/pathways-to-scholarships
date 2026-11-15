@@ -1,5 +1,8 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/../includes/auth.php';
+require_role(['Administrator','Super-admin']);
+
 require __DIR__ . '/../includes/db.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
@@ -59,7 +62,12 @@ function upload_read_xlsx(string $path): array {
 }
 function upload_stage(PDO $pdo, string $filename, array $rows): int {
     if (!$rows) throw new RuntimeException('File has no scholarship data rows.');
-    $student = pathinfo($filename, PATHINFO_FILENAME);
+    // Expected filename convention: LastName_FirstName.csv or .xlsx.
+    // Keep the full stem for nonconforming files so their source remains traceable.
+    $stem = pathinfo($filename, PATHINFO_FILENAME);
+    $student = preg_match('/^([\p{L}\p{M}\'-]+)_([\p{L}\p{M}\'-]+)$/u', $stem, $matches)
+        ? $matches[1] . ', ' . $matches[2]
+        : $stem;
     $pdo->beginTransaction();
     try {
         $stmt = $pdo->prepare("INSERT INTO import_batches (file_name, contributing_student, total_rows, ready_rows, status) VALUES (?, ?, ?, 0, 'pending')");
@@ -124,7 +132,7 @@ require __DIR__ . '/../includes/nav.php';
 <main class="container py-5" style="max-width:850px">
 <h1>Import scholarships</h1>
 <p>
-    <a href="/pathways-to-scholarships/templates/Scholarship_Validation_Template.xlsx"
+    <a href="<?= $nsBaseUrl ?>/templates/Scholarship_Validation_Template.xlsx"
        class="btn btn-outline-primary"
        download>
         Download Scholarship Template

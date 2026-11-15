@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/../includes/db.php';
-require __DIR__ . '/../includes/security.php';
+require_once __DIR__ . '/../includes/security.php';
 require __DIR__ . '/../includes/auth.php';
 start_app_session();
 require_role(['Administrator', 'Super-admin']);
@@ -83,15 +83,10 @@ foreach ($selected as $label => $values) {
     $details[$label] = implode(', ', $values);
 }
 ?>
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= h($scholarship['scholarship_name']) ?> | Scholarship Details</title>
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body>
-<nav class="navbar navbar-dark bg-primary"><div class="container"><a class="navbar-brand" href="../index.php">Pathways to Scholarships</a></div></nav>
+<?php require __DIR__ . '/../includes/header.php'; require __DIR__ . '/../includes/nav.php'; ?>
+
+
+
 <main class="container py-4">
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <a href="scholarships.php" class="btn btn-outline-secondary">&larr; Back to scholarships</a>
@@ -104,4 +99,4 @@ foreach ($selected as $label => $values) {
 <?php endforeach; ?>
 </tbody></table></div>
 </main>
-</body></html>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
