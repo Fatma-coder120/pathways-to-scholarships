@@ -1,12 +1,49 @@
 <?php
-function search_award(array $s): string {
-    if ($s['award_min']===null && $s['award_max']===null) return 'Not specified';
-    if ($s['award_min']!==null && $s['award_max']!==null && (float)$s['award_min'] !== (float)$s['award_max']) return '$'.number_format((float)$s['award_min']).'–$'.number_format((float)$s['award_max']);
-    return '$'.number_format((float)($s['award_max'] ?? $s['award_min']));
+// Format scholarship award amount.
+function search_award(array $s): string
+{
+    if ($s['award_min'] === null && $s['award_max'] === null) {
+        return 'Not specified';
+    }
+
+    if (
+        $s['award_min'] !== null &&
+        $s['award_max'] !== null &&
+        (float) $s['award_min'] !== (float) $s['award_max']
+    ) {
+        return '$' . number_format((float) $s['award_min'])
+            . '–$' . number_format((float) $s['award_max']);
+    }
+
+    return '$' . number_format(
+        (float) ($s['award_max'] ?? $s['award_min'])
+    );
 }
-function search_deadline(array $s): string { return $s['rolling_deadline'] ? 'Rolling' : ($s['application_deadline'] ? date('M j, Y',strtotime($s['application_deadline'])) : 'Not specified'); }
+
+// Format scholarship application deadline.
+function search_deadline(array $s): string
+{
+    if ($s['rolling_deadline']) {
+        return 'Rolling';
+    }
+
+    if ($s['application_deadline']) {
+        return date(
+            'M j, Y',
+            strtotime($s['application_deadline'])
+        );
+    }
+
+    return 'Not specified';
+}
 ?>
-<?php if ($loadError): ?><div class="alert alert-danger">Unable to load scholarships. Check the PHP error log.</div>
+
+<?php if ($loadError): ?>
+
+    <div class="alert alert-danger">
+        Unable to load scholarships. Check the PHP error log.
+    </div>
+
 <?php else: ?>
 <p role="status"><?= number_format($total) ?> scholarship(s) found.</p>
 <?php if (!$scholarships): ?><div class="alert alert-info">No scholarships match your search. Try changing the filters.</div><?php endif; ?>
