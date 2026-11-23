@@ -38,14 +38,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(403);
         exit('Invalid CSRF token.');
     }
-    if (($batch['status'] ?? '') !== 'committed') {
+    if (strtolower((string)($batch['status'] ?? '')) !== 'committed') {
         $error = 'Only committed batches can be rolled back.';
     } else {
         try {
             $pdo->beginTransaction();
             $lock = $pdo->prepare('SELECT status FROM import_batches WHERE batch_id = ? FOR UPDATE');
             $lock->execute([$batchId]);
-            if ($lock->fetchColumn() !== 'committed') {
+            if (strtolower((string)$lock->fetchColumn()) !== 'committed') {
                 throw new RuntimeException('Batch is no longer committed.');
             }
 
@@ -63,7 +63,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($update->rowCount() !== 1) {
                 throw new RuntimeException('Could not update batch status.');
             }
-            log_admin_action($pdo, 'rollback', 'import_batches', $batchId, 1 /* existing development administrator user_id */);
+            $actorId = current_user_id();
+            if ($actorId === null) {
+                throw new RuntimeException('Administrator session expired.');
+            }
+            log_admin_action($pdo, 'rollback', 'import_batches', $batchId, $actorId);
             $pdo->commit();
             $batch['status'] = 'rolled_back';
             $scholarshipCount = 0;

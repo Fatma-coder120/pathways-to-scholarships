@@ -39,7 +39,7 @@ require __DIR__ . '/../includes/nav.php';
                         <th>Duplicate</th>
                         <th>Error</th>
                         <th>Status</th>
-                        <th>Review</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,7 +55,12 @@ require __DIR__ . '/../includes/nav.php';
                             <td><?= (int)$batch['duplicate_rows'] ?></td>
                             <td><?= (int)$batch['error_rows'] ?></td>
                             <td><?= history_escape($batch['status']) ?></td>
-                            <td><a href="validate.php?batch_id=<?= (int)$batch['batch_id'] ?>">View</a></td>
+                            <td>
+                                <a class="btn btn-sm btn-outline-primary" href="validate.php?batch_id=<?= (int)$batch['batch_id'] ?>">View</a>
+                                <?php if (strtolower((string)$batch['status']) === 'committed'): ?>
+                                    <a class="btn btn-sm btn-outline-danger ms-1" href="rollback.php?batch_id=<?= (int)$batch['batch_id'] ?>">Rollback</a>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

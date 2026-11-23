@@ -119,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('A staged row is no longer valid. Validate the batch again before committing.');
             }
             $clean = $checked['cleaned'];
-            $url = import_get($raw, 'Official scholarship URL', 'official_url', 'url');
+            $url = $clean['_official_url'] ?? import_get($raw, 'Official scholarship URL', 'official_url', 'url');
             $normalized = $clean['_normalized_url'];
             $stateCode = $clean['_state_code'] ?? null;
             $grades = $clean['_grades_detected'] ?? [];
@@ -175,7 +175,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 commit_optional_yes_no($raw, 'Leadership requirement'),
                 import_get($raw, 'Other major eligibility requirements', 'Eligibility requirements') ?: null,
                 import_get($raw, 'Application method') ?: null,
-                import_get($raw, 'Notes') ?: null,
+                ((($originalNotes = import_get($raw, 'Notes')) !== '') | (($qualifiers = import_qualifier_notes($raw)) !== ''))
+                    ? trim($originalNotes . (($qualifiers ?? '') !== '' ? "\nOriginal import details:\n" . $qualifiers : '')) : null,
                 $lockedBatch['contributing_student'],
                 commit_optional_date($raw, 'Verification date'),
             ]);

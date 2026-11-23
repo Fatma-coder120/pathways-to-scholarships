@@ -27,6 +27,9 @@ if ($nsIsSuper) $nsAdminLinks += [
     <a class="nav-link" href="<?= $nsBaseUrl ?>/about.php">About</a>
     <a class="nav-link" href="<?= $nsBaseUrl ?>/faq.php">FAQ</a>
     <a class="nav-link" href="<?= $nsBaseUrl ?>/contact.php">Contact</a>
+    <?php if (in_array($nsRole,['student','parent'],true)): ?>
+    <div class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">My Scholarships</a><ul class="dropdown-menu"><li><a class="dropdown-item" href="<?= $nsBaseUrl ?>/my_matches.php">My Matches</a></li><li><a class="dropdown-item" href="<?= $nsBaseUrl ?>/saved_scholarships.php">Saved Scholarships</a></li><li><a class="dropdown-item" href="<?= $nsBaseUrl ?>/upcoming_deadlines.php">Upcoming Deadlines</a></li><?php if($nsRole==='parent'):?><li><a class="dropdown-item" href="<?= $nsBaseUrl ?>/parent_dashboard.php">Parent Dashboard</a></li><?php endif;?></ul></div>
+    <?php endif; ?>
     <?php if ($nsIsAdmin): ?>
     <div class="nav-item dropdown">
      <a class="nav-link dropdown-toggle" href="#" id="adminMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">Admin</a>
