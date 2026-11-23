@@ -66,7 +66,7 @@ function escapeContact($value) {
 
 require __DIR__ . '/includes/header.php';
 require __DIR__ . '/includes/nav.php';
-require __DIR__ . '/includes/dev_banner.php';
+
 ?>
 
 <main class="container my-5">
