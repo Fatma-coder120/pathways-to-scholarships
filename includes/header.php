@@ -17,16 +17,13 @@ $nsBaseUrl = htmlspecialchars($nsBaseUrl, ENT_QUOTES, 'UTF-8');
     <meta name="csrf-token" content="<?= function_exists('csrf_token') ? h(csrf_token()) : '' ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Pathways to Scholarships</title>
+    <title>Pathways to Scholarships | Find Scholarships. Build Your Future.</title>
+    <meta name="theme-color" content="#102d50">
+    <link rel="icon" type="image/svg+xml" href="<?= $nsBaseUrl ?>/images/pathways-logo.svg">
 
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
-    <link
-        rel="stylesheet"
-        href="<?= h($siteBase) ?>/css/style.css"
-    >
+    <link rel="stylesheet" href="<?= $nsBaseUrl ?>/css/style.css?v=20261111-admin">
 </head>
 <body>
+
