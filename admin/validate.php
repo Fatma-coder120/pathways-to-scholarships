@@ -58,6 +58,9 @@ $eligibleRows = (int)($counts['Ready'] ?? 0)
         Commit Batch
     </a>
 <?php endif; ?>
+<?php if ($batchStatus === 'committed'): ?>
+    <a class="btn btn-outline-danger me-2" href="rollback.php?batch_id=<?= (int)$id ?>">Rollback Batch</a>
+<?php endif; ?>
 <a class="btn btn-outline-primary" href="import.php">Upload another CSV</a>
 </main>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

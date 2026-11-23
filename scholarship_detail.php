@@ -40,6 +40,13 @@ require __DIR__ . '/includes/nav.php';
 <?php elseif (!$scholarship): ?>
 <h1>Scholarship not found</h1><p>This scholarship does not exist or is not publicly available.</p>
 <?php else: ?>
+<?php
+require_once __DIR__.'/includes/auth.php';$detailUser=auth_user();$detailProfiles=[];
+if($detailUser && in_array(strtolower($detailUser['role_name']),['student','parent'],true)){
+ require_once __DIR__.'/includes/family.php';$detailProfiles=family_profiles($pdo,(int)$detailUser['user_id']);
+}
+?>
+<?php if($detailProfiles):?><div class="card p-3 mb-3"><label class="form-label">Save for student profile<select id="detail-profile" class="form-select" style="max-width:360px"><?php foreach($detailProfiles as $dp):?><option value="<?=$dp['profile_id']?>"><?=detail_h($dp['display_name']?:'Student #'.$dp['profile_id'])?></option><?php endforeach;?></select></label><button type="button" class="btn btn-primary family-save mt-2" data-scholarship="<?= (int)$scholarship['scholarship_id'] ?>" data-profile="<?= (int)$detailProfiles[0]['profile_id'] ?>">Save / Unsave</button></div><script>document.getElementById('detail-profile').addEventListener('change',e=>document.querySelector('.family-save').dataset.profile=e.target.value)</script><script src="js/family-save.js"></script><?php elseif($detailUser && in_array(strtolower($detailUser['role_name']),['student','parent'],true)):?><p><a href="student_profiles.php">Create a student profile</a> to save scholarships.</p><?php endif;?>
 <h1 class="mb-3"><?= detail_h($scholarship['scholarship_name']) ?></h1>
 <div class="card mb-4"><div class="card-body">
 <dl class="row mb-0">

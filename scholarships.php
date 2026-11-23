@@ -23,4 +23,5 @@ $filterLabels = ['state'=>['State','All states'],'grade'=>['Grade level','All gr
 </main>
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="js/scholarship_search.js"></script>
+<script src="js/family-save.js"></script>
 <?php require __DIR__ . '/includes/footer.php'; ?>

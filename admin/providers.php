@@ -81,9 +81,9 @@ foreach ($providers as $provider) {
 <?php if ($notice): ?><div class="alert alert-success"><?= h($notice) ?></div><?php endif; ?>
 <?php if ($errors): ?><div class="alert alert-danger"><ul class="mb-0"><?php foreach ($errors as $error): ?><li><?= h($error) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 <div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>ID</th><th>Provider</th><th>Type</th><th>Scholarships</th><th>Action</th></tr></thead><tbody>
-<?php foreach ($providers as $p): ?><tr><td><?= (int)$p['provider_id'] ?></td><td><?= h($p['provider_name']) ?></td><td><?= h($p['provider_type'] ?? '—') ?></td><td><?= (int)$p['scholarship_count'] ?></td><td><a class="btn btn-sm btn-outline-primary" href="?edit=<?= (int)$p['provider_id'] ?>">Edit</a></td></tr><?php endforeach; ?>
+<?php foreach ($providers as $p): ?><tr><td><?= (int)$p['provider_id'] ?></td><td><?= h($p['provider_name']) ?></td><td><?= h($p['provider_type'] ?? '—') ?></td><td><?= (int)$p['scholarship_count'] ?></td><td><a class="btn btn-sm btn-outline-primary" href="providers.php?edit=<?= (int)$p['provider_id'] ?>#edit-provider">Edit</a></td></tr><?php endforeach; ?>
 </tbody></table></div>
-<?php if ($selected): ?><section class="card p-3 my-4"><h2 class="h5">Edit provider #<?= (int)$selected['provider_id'] ?></h2><form method="post" class="row g-3">
+<?php if ($selected): ?><section id="edit-provider" class="card p-3 my-4 border-primary" style="scroll-margin-top: 90px;"><h2 class="h5">Edit provider #<?= (int)$selected['provider_id'] ?></h2><form method="post" class="row g-3">
 <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>"><input type="hidden" name="action" value="edit"><input type="hidden" name="provider_id" value="<?= (int)$selected['provider_id'] ?>">
 <div class="col-md-6"><label class="form-label" for="provider_name">Provider name</label><input class="form-control" id="provider_name" name="provider_name" maxlength="150" required value="<?= h($selected['provider_name']) ?>"></div>
 <div class="col-md-6"><label class="form-label" for="provider_type">Provider type (optional)</label><input class="form-control" id="provider_type" name="provider_type" maxlength="100" value="<?= h($selected['provider_type'] ?? '') ?>"></div>
