@@ -21,13 +21,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Your session expired. Refresh the page and try again.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
         $error = 'Enter a valid email address and password.';
+    } elseif ((int) ($_SESSION['login_block_until'] ?? 0) > time()) {
+        $error = 'Too many attempts. Try again in 5 minutes.';
     } else {
+        if (isset($_SESSION['login_block_until'])) {
+            unset($_SESSION['login_block_until'], $_SESSION['login_failures']);
+        }
         $stmt = $pdo->prepare('SELECT user_id, password_hash FROM users WHERE email = ? AND is_active = 1 LIMIT 1');
         $stmt->execute([$email]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$user || !password_verify($password, (string) $user['password_hash'])) {
             $error = 'Incorrect email or password.';
+            $_SESSION['login_failures'] = (int) ($_SESSION['login_failures'] ?? 0) + 1;
+            if ($_SESSION['login_failures'] >= 5) {
+                $_SESSION['login_block_until'] = time() + 300;
+            }
         } else {
+            unset($_SESSION['login_failures'], $_SESSION['login_block_until']);
             session_regenerate_id(true);
             $_SESSION['user_id'] = (int) $user['user_id'];
             $_SESSION['last_activity'] = time();

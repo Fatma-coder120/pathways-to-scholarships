@@ -6,6 +6,8 @@ require_role(['Administrator','Super-admin']);
 require __DIR__.'/../includes/dashboard_data.php';
 $dashboard=scholarship_dashboard_data($pdo);
 $adminDashboard=true;
+require __DIR__.'/../includes/admin_usage.php';
+$usage = admin_usage_data($pdo);
 require __DIR__.'/../includes/header.php';
 require __DIR__.'/../includes/nav.php';
 ?>
@@ -18,4 +20,4 @@ require __DIR__.'/../includes/nav.php';
  <?php endforeach; ?>
  </div>
 </section>
-<?php require __DIR__.'/../includes/dashboard_view.php'; require __DIR__.'/../includes/footer.php'; ?>
+<?php require __DIR__.'/../includes/dashboard_view.php'; require __DIR__.'/../includes/admin_usage_view.php'; require __DIR__.'/../includes/footer.php'; ?>

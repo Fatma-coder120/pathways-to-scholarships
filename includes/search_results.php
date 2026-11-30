@@ -37,28 +37,17 @@ function search_deadline(array $s): string
     return 'Not specified';
 }
 ?>
-<<<<<<< Updated upstream
-=======
-<<<<<<< HEAD
 <?php
 $familySearchProfiles=[];require_once __DIR__.'/auth.php';$familySearchUser=auth_user();
 if($familySearchUser && in_array(strtolower($familySearchUser['role_name']),['student','parent'],true)){require_once __DIR__.'/family.php';$familySearchProfiles=family_profiles($pdo,(int)$familySearchUser['user_id']);}
 ?>
 <?php if($familySearchProfiles):?><label class="form-label">Save for profile<select id="search-profile" class="form-select" style="max-width:320px"><?php foreach($familySearchProfiles as $fp):?><option value="<?=$fp['profile_id']?>"><?=search_h($fp['display_name']?:'Student #'.$fp['profile_id'])?></option><?php endforeach;?></select></label><script>document.addEventListener('change',e=>{if(e.target.id==='search-profile')document.querySelectorAll('.family-save').forEach(b=>b.dataset.profile=e.target.value)})</script><?php endif;?>
-<?php if ($loadError): ?><div class="alert alert-danger">Unable to load scholarships. Check the PHP error log.</div>
-=======
->>>>>>> Stashed changes
-
 <?php if ($loadError): ?>
 
     <div class="alert alert-danger">
         Unable to load scholarships. Check the PHP error log.
     </div>
 
-<<<<<<< Updated upstream
-=======
->>>>>>> d5c955ca9a96c46cdbf6daab764d40211c7189da
->>>>>>> Stashed changes
 <?php else: ?>
 <p role="status"><?= number_format($total) ?> scholarship(s) found.</p>
 <?php if (!$scholarships): ?><div class="alert alert-info">No scholarships match your search. Try changing the filters.</div><?php endif; ?>

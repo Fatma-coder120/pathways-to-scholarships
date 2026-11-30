@@ -108,9 +108,9 @@ unset($values);
 <button class="btn btn-outline-primary" type="submit">Apply to selected</button>
 <span class="text-muted small">Select one or more rows, including across pages.</span>
 </div>
-<div class="table-responsive"><table id="scholarshipTable" class="table table-striped table-bordered align-middle w-100"><thead><tr><th><input type="checkbox" id="selectAll" aria-label="Select all visible scholarships"></th><th>ID</th><th>Scholarship</th><th>Provider</th><th>State</th><th>Student</th><th>Batch</th><th>Theme</th><th>Deadline</th><th>Status</th><th>Verified</th><th>Actions</th></tr></thead><tbody>
-<?php foreach ($rows as $r): ?><tr>
-<td><input class="row-check" type="checkbox" name="ids[]" value="<?= (int)$r['scholarship_id'] ?>" aria-label="Select scholarship <?= (int)$r['scholarship_id'] ?>"></td><td><?= (int)$r['scholarship_id'] ?></td>
+<div class="table-responsive"><table id="scholarshipTable" class="table table-striped table-bordered align-middle w-100"><thead><tr><th><input type="checkbox" id="selectAll" aria-label="Select all visible scholarships"></th><th>No.</th><th>Scholarship</th><th>Provider</th><th>State</th><th>Student</th><th>Batch</th><th>Theme</th><th>Deadline</th><th>Status</th><th>Verified</th><th>Actions</th></tr></thead><tbody>
+<?php foreach ($rows as $index => $r): ?><tr>
+<td><input class="row-check" type="checkbox" name="ids[]" value="<?= (int)$r['scholarship_id'] ?>" aria-label="Select scholarship <?= (int)$r['scholarship_id'] ?>"></td><td><?= $index + 1 ?></td>
 <td><?= h($r['scholarship_name']) ?></td>
 <td><?= h($r['provider_name']) ?></td>
 <td><?= h($r['state_name']) ?></td>
@@ -148,7 +148,15 @@ unset($values);
 <script src="https://cdn.datatables.net/2.2.2/js/dataTables.bootstrap5.min.js"></script>
 <script>
 $(function () {
- const table = $('#scholarshipTable').DataTable({pageLength:10, order:[[1,'desc']], scrollX:true});
+ const table = $('#scholarshipTable').DataTable({pageLength:10, order:[], scrollX:true, columnDefs:[{targets:1,orderable:false,searchable:false}]});
+ function renumberRows() {
+  const start = table.page.info().start;
+  table.column(1, {page:'current'}).nodes().each(function(cell, i) {
+   cell.textContent = start + i + 1;
+  });
+ }
+ table.on('draw', renumberRows);
+ renumberRows();
  const filters = {state:4, student:5, batch:6, theme:7};
  for (const [name, column] of Object.entries(filters)) {
   $('#filter-' + name).on('change', function () {

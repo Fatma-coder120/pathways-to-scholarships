@@ -29,7 +29,7 @@ function upload_read_csv(string $path): array {
     } finally { fclose($handle); }
 }
 function upload_check_headers(array $headers): void {
-    if (count($headers) < 2 || in_array('', $headers, true) || count(array_unique(array_map('strtolower', $headers))) !== count($headers)) {
+    if (count($headers) > 100 || count($headers) < 2 || in_array('', $headers, true) || count(array_unique(array_map('strtolower', $headers))) !== count($headers)) {
         throw new RuntimeException('At least two unique, nonempty column headers are required.');
     }
 }
@@ -40,6 +40,14 @@ function upload_read_xlsx(string $path): array {
     if (!class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) throw new RuntimeException('PhpSpreadsheet is not installed.');
     $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx');
     $reader->setReadDataOnly(true);
+    $info = $reader->listWorksheetInfo($path);
+    if (!$info || count($info) > 20) throw new RuntimeException('Invalid worksheet count.');
+    foreach ($info as $sheetInfo) {
+        if ($sheetInfo['totalRows'] > 10000 || $sheetInfo['totalColumns'] > 100) {
+            throw new RuntimeException('Spreadsheet dimensions exceed the allowed limit.');
+        }
+    }
+    $reader->setLoadSheetsOnly($info[0]['worksheetName']);
     $spreadsheet = $reader->load($path);
     try {
         $sheet = $spreadsheet->getSheet(0);
@@ -112,7 +120,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $zip = new ZipArchive();
                     if ($zip->open($tmp) !== true) throw new RuntimeException('Invalid XLSX archive.');
                     $isWorkbook = $zip->locateName('[Content_Types].xml') !== false && $zip->locateName('xl/workbook.xml') !== false;
+                    $expanded = 0;
+                    $safeArchive = $zip->numFiles <= 1000;
+                    for ($j = 0; $safeArchive && $j < $zip->numFiles; $j++) {
+                        $entry = $zip->statIndex($j);
+                        if ($entry === false) { $safeArchive = false; break; }
+                        $expanded += $entry['size'];
+                        if ($expanded > 20 * 1024 * 1024) $safeArchive = false;
+                    }
                     $zip->close();
+                    if (!$safeArchive) throw new RuntimeException('XLSX archive exceeds resource limits.');
                     if (!$isWorkbook) throw new RuntimeException('Not a valid XLSX workbook.');
                     $rows = upload_read_xlsx($tmp);
                 }
