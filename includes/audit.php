@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function log_admin_action(PDO $pdo, string $action, string $entityType, int $entityId, int $userId): void
 {
-    $allowed = ['create', 'edit', 'archive', 'verify', 'import', 'rollback', 'provider_merge'];
+    $allowed = ['create', 'edit', 'archive', 'verify', 'import', 'rollback', 'provider_merge', 'provider_delete'];
     if (!in_array($action, $allowed, true)) throw new InvalidArgumentException('Invalid audit action.');
     if (!in_array($entityType, ['scholarships', 'providers', 'import_batches'], true) || $entityId < 1 || $userId < 1) {
         throw new InvalidArgumentException('Invalid audit entity or user.');

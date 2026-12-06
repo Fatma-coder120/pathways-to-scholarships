@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
     if (!csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
         $errors[] = 'Session expired. Refresh the page and try again.';
-    } elseif (!in_array($action, ['edit', 'merge'], true)) {
+    } elseif (!in_array($action, ['edit', 'merge', 'delete'], true)) {
         $errors[] = 'Invalid action.';
     } else {
         $providerId = filter_var($_POST['provider_id'] ?? null, FILTER_VALIDATE_INT);
@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'edit') {
             if ($providerName === '' || mb_strlen($providerName) > 150) $errors[] = 'Provider name must be 1–150 characters.';
             if (mb_strlen($providerType) > 100) $errors[] = 'Provider type must be 100 characters or fewer.';
-        } elseif (!$targetId || $targetId < 1 || $targetId === $providerId) {
+        } elseif ($action === 'merge' && (!$targetId || $targetId < 1 || $targetId === $providerId)) {
             $errors[] = 'Select a different provider to keep.';
         }
         if (!$errors) {
@@ -44,6 +44,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $q = $pdo->prepare('UPDATE providers SET provider_name = ?, provider_type = ? WHERE provider_id = ?');
                     $q->execute([$providerName, $providerType !== '' ? $providerType : null, $providerId]);
                     log_admin_action($pdo, 'edit', 'providers', $providerId, current_user_id());
+                } elseif ($action === 'delete') {
+                    $q = $pdo->prepare('SELECT COUNT(*) FROM scholarships WHERE provider_id = ?');
+                    $q->execute([$providerId]);
+                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException('This provider has scholarships. Merge it instead.');
+                    log_admin_action($pdo, 'provider_delete', 'providers', $providerId, current_user_id());
+                    $q = $pdo->prepare('DELETE FROM providers WHERE provider_id = ?');
+                    $q->execute([$providerId]);
                 } else {
                     $q->execute([$targetId]);
                     if (!$q->fetchColumn()) throw new RuntimeException('The provider to keep no longer exists.');
@@ -55,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $q->execute([$providerId]);
                 }
                 $pdo->commit();
-                header('Location: providers.php?success=' . ($action === 'edit' ? 'edited' : 'merged'));
+                header('Location: providers.php?success=' . ($action === 'edit' ? 'edited' : ($action === 'delete' ? 'deleted' : 'merged')));
                 exit;
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -67,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if (isset($_GET['success'])) {
-    $notice = $_GET['success'] === 'edited' ? 'Provider updated.' : ($_GET['success'] === 'merged' ? 'Providers merged successfully.' : '');
+    $notice = $_GET['success'] === 'edited' ? 'Provider updated.' : ($_GET['success'] === 'merged' ? 'Providers merged successfully.' : ($_GET['success'] === 'deleted' ? 'Provider deleted successfully.' : ''));
 }
 $providers = $pdo->query('SELECT p.provider_id, p.provider_name, p.provider_type, COUNT(s.provider_id) AS scholarship_count FROM providers p LEFT JOIN scholarships s ON s.provider_id = p.provider_id GROUP BY p.provider_id, p.provider_name, p.provider_type ORDER BY p.provider_name')->fetchAll(PDO::FETCH_ASSOC);
 foreach ($providers as $provider) {
@@ -81,16 +88,16 @@ foreach ($providers as $provider) {
 <?php if ($notice): ?><div class="alert alert-success"><?= h($notice) ?></div><?php endif; ?>
 <?php if ($errors): ?><div class="alert alert-danger"><ul class="mb-0"><?php foreach ($errors as $error): ?><li><?= h($error) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 <div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>ID</th><th>Provider</th><th>Type</th><th>Scholarships</th><th>Action</th></tr></thead><tbody>
-<?php foreach ($providers as $p): ?><tr><td><?= (int)$p['provider_id'] ?></td><td><?= h($p['provider_name']) ?></td><td><?= h($p['provider_type'] ?? '—') ?></td><td><?= (int)$p['scholarship_count'] ?></td><td><a class="btn btn-sm btn-outline-primary" href="providers.php?edit=<?= (int)$p['provider_id'] ?>#edit-provider">Edit</a></td></tr><?php endforeach; ?>
+<?php foreach ($providers as $p): ?><tr><td><?= (int)$p['provider_id'] ?></td><td><?= h($p['provider_name']) ?></td><td><?= h($p['provider_type'] ?? '—') ?></td><td><?= (int)$p['scholarship_count'] ?></td><td><a class="btn btn-sm btn-outline-primary" href="providers.php?edit=<?= (int)$p['provider_id'] ?>#edit-provider">Edit</a> <a class="btn btn-sm btn-outline-warning" href="#merge-provider" data-merge-id="<?= (int)$p['provider_id'] ?>">Merge</a> <?php if ((int)$p['scholarship_count'] === 0): ?><form method="post" class="d-inline" onsubmit="return confirm('Permanently delete this unused provider?');"><input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="provider_id" value="<?= (int)$p['provider_id'] ?>"><button class="btn btn-sm btn-outline-danger" type="submit">Delete</button></form><?php else: ?><button class="btn btn-sm btn-outline-secondary" disabled title="Merge providers with scholarships instead">Delete</button><?php endif; ?></td></tr><?php endforeach; ?>
 </tbody></table></div>
 <?php if ($selected): ?><section id="edit-provider" class="card p-3 my-4 border-primary" style="scroll-margin-top: 90px;"><h2 class="h5">Edit provider #<?= (int)$selected['provider_id'] ?></h2><form method="post" class="row g-3">
 <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>"><input type="hidden" name="action" value="edit"><input type="hidden" name="provider_id" value="<?= (int)$selected['provider_id'] ?>">
 <div class="col-md-6"><label class="form-label" for="provider_name">Provider name</label><input class="form-control" id="provider_name" name="provider_name" maxlength="150" required value="<?= h($selected['provider_name']) ?>"></div>
 <div class="col-md-6"><label class="form-label" for="provider_type">Provider type (optional)</label><input class="form-control" id="provider_type" name="provider_type" maxlength="100" value="<?= h($selected['provider_type'] ?? '') ?>"></div>
 <div class="col-12"><button class="btn btn-primary" type="submit">Save changes</button> <a class="btn btn-outline-secondary" href="providers.php">Cancel</a></div></form></section><?php endif; ?>
-<section class="card p-3 my-4"><h2 class="h5">Merge duplicate providers</h2><p class="text-muted">All scholarships belonging to the duplicate will be assigned to the provider you keep. The duplicate provider will be deleted. This cannot be undone from this page.</p>
+<section id="merge-provider" class="card p-3 my-4" style="scroll-margin-top: 90px;"><h2 class="h5">Merge duplicate providers</h2><p class="text-muted">All scholarships belonging to the duplicate will be assigned to the provider you keep. The duplicate provider will be deleted. This cannot be undone from this page.</p>
 <form method="post" id="mergeForm" class="row g-3"><input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>"><input type="hidden" name="action" value="merge">
 <div class="col-md-6"><label class="form-label" for="provider_id">Duplicate provider to remove</label><select class="form-select" name="provider_id" id="provider_id" required><option value="">Select duplicate</option><?php foreach ($providers as $p): ?><option value="<?= (int)$p['provider_id'] ?>"><?= h($p['provider_name']) ?> (#<?= (int)$p['provider_id'] ?>)</option><?php endforeach; ?></select></div>
 <div class="col-md-6"><label class="form-label" for="target_id">Correct provider to keep</label><select class="form-select" name="target_id" id="target_id" required><option value="">Select provider to keep</option><?php foreach ($providers as $p): ?><option value="<?= (int)$p['provider_id'] ?>"><?= h($p['provider_name']) ?> (#<?= (int)$p['provider_id'] ?>)</option><?php endforeach; ?></select></div>
 <div class="col-12"><button class="btn btn-danger" type="submit">Merge providers</button></div></form></section>
-</main><script>document.getElementById('mergeForm').addEventListener('submit',function(e){const from=document.getElementById('provider_id').value,to=document.getElementById('target_id').value;if(from===to){e.preventDefault();alert('Choose two different providers.');return;}if(!confirm('Merge the duplicate into the provider to keep? This will delete the duplicate provider.'))e.preventDefault();});</script><?php require __DIR__ . '/../includes/footer.php'; ?>
+</main><script>document.querySelectorAll('[data-merge-id]').forEach(function(link){link.addEventListener('click',function(){document.getElementById('provider_id').value=link.dataset.mergeId;document.getElementById('target_id').value='';});});document.getElementById('mergeForm').addEventListener('submit',function(e){const from=document.getElementById('provider_id').value,to=document.getElementById('target_id').value;if(from===to){e.preventDefault();alert('Choose two different providers.');return;}if(!confirm('Merge the duplicate into the provider to keep? This will delete the duplicate provider.'))e.preventDefault();});</script><?php require __DIR__ . '/../includes/footer.php'; ?>

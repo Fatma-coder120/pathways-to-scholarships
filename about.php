@@ -37,6 +37,13 @@
         <li>Find information about application deadlines.</li>
     </ul>
 
+    <h2>Project Source Code</h2>
+
+    <p>
+        View our project's source code on
+        <a href="https://github.com/Fatma-coder120/pathways-to-scholarships" target="_blank" rel="noopener noreferrer">GitHub</a>.
+    </p>
+
 </main>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>
